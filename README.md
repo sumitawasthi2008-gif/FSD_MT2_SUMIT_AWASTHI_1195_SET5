@@ -1,4 +1,3 @@
-HEAD
 # FSD Practical - Set 5: Task Manager
 
 ## Requirements
@@ -21,4 +20,3 @@ HEAD
 Database: `task_manager`, collection: `tasks`.
 
 # FSD_MT2_SUMIT_AWASTHI_1195_SET5
-9d1e4583758fa76d6a9b370e7aab2a575d0a09f8
