@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Task Manager - Set 5</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: Arial, sans-serif; background: #f3f5f9; margin: 0; padding: 30px 15px; color: #222; }
+    .container { max-width: 720px; margin: auto; background: white; padding: 25px; border-radius: 12px; box-shadow: 0 4px 18px #00000012; }
+    h1 { text-align: center; margin-top: 0; }
+    form { display: flex; flex-wrap: wrap; gap: 10px; }
+    input, select, button { padding: 11px; border: 1px solid #ccc; border-radius: 6px; font-size: 15px; }
+    #title { flex: 1; min-width: 180px; }
+    button { cursor: pointer; border: 0; background: #2563eb; color: white; }
+    .filters { display: flex; gap: 8px; margin: 22px 0 12px; }
+    .filters button { background: #e5e7eb; color: #222; }
+    .filters button.active { background: #2563eb; color: white; }
+    .task { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 0; border-bottom: 1px solid #eee; }
+    .task-info { min-width: 0; }
+    .task-title { font-weight: bold; overflow-wrap: anywhere; }
+    .done .task-title { text-decoration: line-through; color: #888; }
+    .meta { color: #666; font-size: 13px; margin-top: 5px; }
+    .actions { display: flex; gap: 7px; flex-shrink: 0; }
+    .delete { background: #dc2626; }
+    .toggle { background: #15803d; }
+    #message { color: #b91c1c; margin-top: 10px; }
+    @media (max-width: 520px) { .task { align-items: flex-start; flex-direction: column; } }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <h1>Task Manager</h1>
+    <form id="taskForm">
+      <input id="title" type="text" placeholder="Enter task title" required>
+      <select id="priority">
+        <option value="Low">Low</option>
+        <option value="Medium" selected>Medium</option>
+        <option value="High">High</option>
+      </select>
+      <button type="submit">Add Task</button>
+    </form>
+    <p id="message"></p>
+    <div class="filters">
+      <button type="button" class="active" data-filter="All">All</button>
+      <button type="button" data-filter="Pending">Pending</button>
+      <button type="button" data-filter="Done">Done</button>
+    </div>
+    <section id="taskList"></section>
+  </main>
+
+  <script>
+    const taskForm = document.getElementById('taskForm');
+    const titleInput = document.getElementById('title');
+    const priorityInput = document.getElementById('priority');
+    const taskList = document.getElementById('taskList');
+    const message = document.getElementById('message');
+    let currentFilter = 'All';
+    let tasks = [];
+
+    // Fetch and display tasks
+    async function loadTasks() {
+      try {
+        const response = await fetch('/api/tasks');
+        tasks = await response.json();
+        showTasks();
+      } catch (error) {
+        message.textContent = 'Could not load tasks. Check the server and MongoDB.';
+      }
+    }
+
+    function showTasks() {
+      taskList.innerHTML = '';
+      const filteredTasks = tasks.filter(task => {
+        if (currentFilter === 'Pending') return !task.done;
+        if (currentFilter === 'Done') return task.done;
+        return true;
+      });
+
+      if (filteredTasks.length === 0) {
+        taskList.textContent = 'No tasks found.';
+        return;
+      }
+
+      filteredTasks.forEach(task => {
+        const item = document.createElement('div');
+        item.className = 'task' + (task.done ? ' done' : '');
+
+        const info = document.createElement('div');
+        info.className = 'task-info';
+        const taskTitle = document.createElement('div');
+        taskTitle.className = 'task-title';
+        taskTitle.textContent = task.title;
+        const meta = document.createElement('div');
+        meta.className = 'meta';
+        meta.textContent = `Priority: ${task.priority} | Status: ${task.done ? 'Done' : 'Pending'}`;
+        info.append(taskTitle, meta);
+
+        const actions = document.createElement('div');
+        actions.className = 'actions';
+        const toggleButton = document.createElement('button');
+        toggleButton.className = 'toggle';
+        toggleButton.textContent = task.done ? 'Mark Undone' : 'Mark Done';
+        toggleButton.onclick = () => updateTask(task._id, { done: !task.done });
+        const deleteButton = document.createElement('button');
+        deleteButton.className = 'delete';
+        deleteButton.textContent = 'Delete';
+        deleteButton.onclick = () => deleteTask(task._id);
+        actions.append(toggleButton, deleteButton);
+
+        item.append(info, actions);
+        taskList.appendChild(item);
+      });
+    }
+
+    // Add task using fetch()
+    taskForm.addEventListener('submit', async event => {
+      event.preventDefault();
+      message.textContent = '';
+      const response = await fetch('/api/tasks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: titleInput.value, priority: priorityInput.value })
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        message.textContent = result.message || 'Unable to add task';
+        return;
+      }
+      taskForm.reset();
+      priorityInput.value = 'Medium';
+      await loadTasks();
+    });
+
+    // Update task status
+    async function updateTask(id, data) {
+      const response = await fetch(`/api/tasks/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data)
+      });
+      if (response.ok) loadTasks();
+    }
+
+    // Delete task
+    async function deleteTask(id) {
+      const response = await fetch(`/api/tasks/${id}`, { method: 'DELETE' });
+      if (response.ok) loadTasks();
+    }
+
+    // All / Pending / Done filter buttons
+    document.querySelectorAll('[data-filter]').forEach(button => {
+      button.addEventListener('click', () => {
+        currentFilter = button.dataset.filter;
+        document.querySelectorAll('[data-filter]').forEach(btn => btn.classList.remove('active'));
+        button.classList.add('active');
+        showTasks();
+      });
+    });
+
+    loadTasks();
+  </script>
+</body>
+</html>
